@@ -21,17 +21,16 @@ logger:
 
 # Enable Home Assistant API
 api:
-  password: ""
   on_client_connected:
     - if:
         condition:
-          lambda: 'return (0 == client_info.find("Home Assistant "));'
+          lambda: "return (0 == client_info.find(\"Home Assistant \"));"
         then:
           - lvgl.widget.show: idLblConnSts
   on_client_disconnected:
     - if:
         condition:
-          lambda: 'return (0 == client_info.find("Home Assistant "));'
+          lambda: "return (0 == client_info.find(\"Home Assistant \"));"
         then:
           - lvgl.widget.hide: idLblConnSts
 
@@ -50,6 +49,9 @@ wifi:
   ap:
     ssid: "Controlpanel Fallback Hotspot"
     password: !secret fallback_pw
+
+  power_save_mode: none
+  fast_connect: true
 
 captive_portal:
 
@@ -81,25 +83,28 @@ globals:
     restore_value: no
     initial_value: "0"
 
-
 # =================================================================================================
 # --- Interval ------------------------------------------------------------------------------------
 interval:
   # --- 5 sec periodic timer ----------------------------------------------------------------------
   - interval: 1s
     then:
-      - lambda: |-          
-          if (id(idLvglIdleFlag)) {
-             id(idGlbTCntr)++;
+      - lambda: |-
+          if (id(idDisplayTimeout).state == id(idGlbTCntr)) {
+            id(idLvglIdleFlag) = 1;     
+            id(idGlbTCntr) = 0U;        
+          }
 
-             if (5U == id(idGlbTCntr)) {
+          if (id(idLvglIdleFlag)) {             
+             if (id(idGlbTCntr) % 10U == 0U) {
                lvgl_lvglcomponent_id->show_page(idPagePic1->index, LV_SCR_LOAD_ANIM_NONE, 150);         
              } 
-             else if (10U == id(idGlbTCntr)) {
+             else if ((id(idGlbTCntr) % 10U) == 5U) {
                lvgl_lvglcomponent_id->show_page(idPagePic2->index, LV_SCR_LOAD_ANIM_NONE, 150);         
-               id(idGlbTCntr) = 0U;
              }
           }
+
+          id(idGlbTCntr)++;
 
 ###################################################################################################
 # =================================================================================================
@@ -133,7 +138,9 @@ spi:
 #       "\U000F0336", # mdi-lightbulb-outline
 #       ]
 
+###################################################################################################
 # === Sensors =====================================================================================
+# --- Text sensors --------------------------------------------------------------------------------
 text_sensor:
   - platform: homeassistant
     id: idGarazsKapuState
@@ -158,7 +165,17 @@ text_sensor:
               snprintf(buf, sizeof(buf), "%s", icon.c_str());
               return buf;
 
-#sensor:
+  - platform: wifi_info
+    ip_address:
+      name: $friendly_name IP
+      id: idTextSenWifiIpAddr
+    ssid:
+      id: idTextSenWifiSsid
+      name: $friendly_name SSID
+    mac_address:
+      id: idTextSenWifiMac
+      name: $friendly_name Mac
+
 #  - platform: homeassistant
 #    id: idHaNappaliTmp
 #    entity_id: sensor.nappalisens_nappali_h_m_rs_klet
@@ -178,6 +195,14 @@ text_sensor:
 #    id: idRoboto10
 #    size: 10
 #    bpp: 4
+
+# --- WiFi signal strength sensor ----------------------------------------------------------------
+sensor:
+  # WiFi
+  - platform: wifi_signal
+    name: "WiFi Signal Sensor"
+    id: id_wifi_signal_sensor
+    update_interval: 30s
 
 # =================================================================================================
 # === Outputs =====================================================================================
@@ -244,36 +269,38 @@ lvgl:
           rows:
             - buttons:
                 - id: page_prev
-                  text: "\uF053"
+                  text: ""
                   on_press:
                     then:
                       - if:
                           condition:
-                            - lambda: 'return (lvgl_lvglcomponent_id->get_current_page() == 0);'
+                            - lambda: "return (lvgl_lvglcomponent_id->get_current_page() == 0);"
                           then:
-                            - lambda: 'lvgl_lvglcomponent_id->show_page(idPageLentRdny->index, LV_SCR_LOAD_ANIM_NONE, 500);'
+                            - lambda: "lvgl_lvglcomponent_id->show_page(idPageLentRdny->index,
+                                LV_SCR_LOAD_ANIM_NONE, 500);"
                           else:
-                            lvgl.page.previous:                          
+                            lvgl.page.previous:
                 - id: page_home
-                  text: "\uF015"
+                  text: ""
                   on_press:
                     then:
                       lvgl.page.show: idPageKapuGrzs
                 - id: page_next
-                  text: "\uF054"
+                  text: ""
                   on_press:
                     then:
                       - if:
                           condition:
-                            - lambda: 'return (lvgl_lvglcomponent_id->get_current_page() == 1);'
+                            - lambda: "return (lvgl_lvglcomponent_id->get_current_page() == 1);"
                           then:
-                            - lambda: 'lvgl_lvglcomponent_id->show_page(idPageKapuGrzs->index, LV_SCR_LOAD_ANIM_NONE, 500);'
+                            - lambda: "lvgl_lvglcomponent_id->show_page(idPageKapuGrzs->index,
+                                LV_SCR_LOAD_ANIM_NONE, 500);"
                           else:
-                            lvgl.page.next:                          
-                      
-      #---[ Connection status ]--------------------------------------------------------------------
+                            lvgl.page.next:
+
+                              #---[ Connection status ]--------------------------------------------------------------------
       - label:
-          text: "Csatlakozva...  \uF1EB"
+          text: "Csatlakozva...  "
           id: idLblConnSts
           styles: header
           hidden: true
@@ -281,7 +308,7 @@ lvgl:
           x: -2
           y: 7
           text_align: right
-          text_color: 0xFFFFFF
+          text_color: 0xffffff
   #---[ Pages ]-----------------------------------------------------------------------------------
   pages:
     - id: idPageKapuGrzs
@@ -289,7 +316,7 @@ lvgl:
       widgets: !include Configs/pageKapuGrzs.yaml
     - id: idPageLentRdny
       styles: idStylePageBack
-      widgets: !include Configs/pageLentiRdny.yaml    
+      widgets: !include Configs/pageLentiRdny.yaml
     - id: idPagePic1
       styles: idStylePageBack
       widgets:
@@ -309,30 +336,31 @@ lvgl:
 
   style_definitions: !include Configs/styleDefinitions.yaml
   #---[ Idle handling ]--------------------------------------------------------------------------
-  on_idle:
-    timeout: !lambda "return (id(idDisplayTimeout).state * 1000);"
-    then:
-      - logger.log: "LVGL is idle"
-      - light.turn_on:
-          id: idBacklight
-          brightness: 70%
-          transition_length: 500ms
-      # - lvgl.pause:
-      - lambda: |-
-          auto *top = lv_layer_top();
-          lv_obj_add_flag(top, LV_OBJ_FLAG_HIDDEN);    // hide     
-          lvgl_lvglcomponent_id->show_page(idPagePic1->index, LV_SCR_LOAD_ANIM_NONE, 500);          
-          id(idLvglIdleFlag) = 1;     
+  # on_idle:
+  #   timeout: !lambda "return (id(idDisplayTimeout).state * 1000);"
+  #   then:
+  #     - logger.log: "LVGL is idle"
+  #     - light.turn_on:
+  #         id: idBacklight
+  #         brightness: 70%
+  #         transition_length: 500ms
+  #     # - lvgl.pause:
+  #     - lambda: |-
+  #         auto *top = lv_layer_top();
+  #         lv_obj_add_flag(top, LV_OBJ_FLAG_HIDDEN);    // hide
+  #         lvgl_lvglcomponent_id->show_page(idPagePic1->index, LV_SCR_LOAD_ANIM_NONE, 500);
+  #         id(idLvglIdleFlag) = 1;
 
-
-
-# =================================================================================================
-# === Display =====================================================================================
-# Setup the ili9xxx platform
+  # =================================================================================================
+  # === Display =====================================================================================
+  # Setup the ili9xxx platform
 display:
   - id: idDisplay
-    platform: ili9xxx
-    model: TFT 2.4R # original used to be LI9341
+    # platform: ili9xxx
+    # model: TFT 2.4R # original used to be LI9341
+    platform: mipi_spi
+    #model: TFT 2.4R # original used to be LI9341
+    model: ILI9341
     color_order: RGB
     invert_colors: false
     # color_palette: 8BIT
@@ -345,10 +373,13 @@ display:
       ignore_strapping_warning: true
     update_interval: never
     auto_clear_enabled: false
-    transform: # added this line
+    transform:
+      # added this line
       swap_xy: true
       mirror_x: false
-    dimensions: #added this line
+      mirror_y: false
+    dimensions:
+      #added this line
       height: 320
       width: 240
 # ===[  Touchscreen ]==============================================================================
@@ -371,22 +402,22 @@ touchscreen:
     on_release:
       - if:
           # condition: lvgl.is_paused
-          condition: 
-            lambda: 'return id(idLvglIdleFlag);'
+          condition:
+            lambda: "return id(idLvglIdleFlag);"
           then:
-            - logger.log: "LVGL resuming"
-            - lvgl.resume:
-            - lvgl.widget.redraw:
-            - light.turn_on:
-                id: idBacklight
-                brightness: 100%
-                transition_length: 500ms                  
+            # - logger.log: "LVGL resuming"
+            # - lvgl.resume:
+            # - lvgl.widget.redraw:
+            # - light.turn_on:
+            #     id: idBacklight
+            #     brightness: 100%
+            #     transition_length: 500ms
             - lambda: |-
-                auto *top = lv_layer_top();
-                lv_obj_clear_flag(top, LV_OBJ_FLAG_HIDDEN);  // show
+                // auto *top = lv_layer_top();
+                // lv_obj_clear_flag(top, LV_OBJ_FLAG_HIDDEN);  // show
                 lvgl_lvglcomponent_id->show_page(idPageKapuGrzs->index, LV_SCR_LOAD_ANIM_NONE, 500);
                 id(idLvglIdleFlag) = 0;
-
+                id(idGlbTCntr) = 0;
   # Uncomment to enable touch logging
   #on_touch:
   #  - lambda: |-
